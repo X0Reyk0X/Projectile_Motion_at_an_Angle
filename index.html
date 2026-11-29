@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Движение тела под углом с учётом массы</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#64748b; --line:#dbe3ee; --panel:#f8fafc; --blue:#2563eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Arial, sans-serif; color:var(--ink); background:#eef2f7; }
+  .wrap { max-width:1100px; margin:0 auto; padding:22px; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+  h1 { font-size:clamp(22px,3vw,32px); margin:0; }
+  .lang-button { width:auto; margin:0; padding:9px 13px; background:#e8eef8; color:#1e293b; border:1px solid var(--line); }
+  .intro { color:var(--muted); line-height:1.5; margin:0 0 20px; }
+  .layout { display:grid; grid-template-columns:310px 1fr; gap:18px; align-items:start; }
+  .panel { background:white; border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 4px 16px #1720330a; }
+  h2 { font-size:18px; margin:0 0 14px; }
+  .field { margin:13px 0; }
+  label { display:flex; justify-content:space-between; gap:10px; font-size:14px; font-weight:600; margin-bottom:7px; }
+  output { color:var(--blue); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--blue); }
+  .hint { font-size:12px; color:var(--muted); line-height:1.4; margin-top:4px; }
+  button { border:0; border-radius:9px; padding:11px 14px; background:var(--blue); color:white; font-weight:700; cursor:pointer; width:100%; margin-top:12px; }
+  button.secondary { background:#e8eef8; color:#1e293b; margin-top:8px; }
+  canvas { width:100%; height:360px; display:block; background:linear-gradient(#f8fbff,#fff); border:1px solid var(--line); border-radius:10px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
+  .stat { background:var(--panel); padding:12px; border-radius:10px; }
+  .stat small { display:block; color:var(--muted); font-size:12px; margin-bottom:5px; }
+  .stat strong { font-size:19px; font-variant-numeric:tabular-nums; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin:12px 0 0; color:var(--muted); font-size:13px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+  .equations { margin-top:18px; line-height:1.7; font-size:14px; }
+  .equations code { background:#f1f5f9; padding:3px 6px; border-radius:5px; white-space:normal; }
+  .note { background:#eff6ff; border-left:4px solid var(--blue); padding:11px 13px; border-radius:7px; color:#1e3a8a; font-size:13px; line-height:1.5; margin-top:14px; }
+  @media(max-width:800px) { .layout { grid-template-columns:1fr; } canvas { height:300px; } }
+  @media(max-width:480px) { .wrap { padding:12px; } .stats { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1 id="pageTitle">Движение тела под углом</h1>
+    <button id="languageToggle" class="lang-button" type="button">English</button>
+  </div>
+  <p class="intro" id="introText">Интерактивная модель полёта с учётом массы тела и линейного сопротивления воздуха. Меняй параметры и наблюдай, как меняется траектория.</p>
+
+  <div class="layout">
+    <section class="panel">
+      <h2 id="paramsTitle">Параметры движения</h2>
+      <div class="field">
+        <label for="speed"><span id="speedLabel">Начальная скорость</span> <output id="speedOut">20 м/с</output></label>
+        <input id="speed" type="range" min="5" max="40" step="1" value="20">
+      </div>
+      <div class="field">
+        <label for="angle"><span id="angleLabel">Угол броска</span> <output id="angleOut">45°</output></label>
+        <input id="angle" type="range" min="10" max="80" step="1" value="45">
+      </div>
+      <div class="field">
+        <label for="mass"><span id="massLabel">Масса тела</span> <output id="massOut">1 кг</output></label>
+        <input id="mass" type="range" min="0.1" max="10" step="0.1" value="1">
+      </div>
+      <div class="field">
+        <label for="drag"><span id="dragLabel">Коэффициент сопротивления k</span> <output id="dragOut">0,20 кг/с</output></label>
+        <input id="drag" type="range" min="0" max="2" step="0.05" value="0.2">
+        <div class="hint" id="dragHint">В этой модели сила сопротивления пропорциональна скорости: Fс = −k · v.</div>
+      </div>
+      <div class="field">
+        <label for="height"><span id="heightLabel">Начальная высота</span> <output id="heightOut">0 м</output></label>
+        <input id="height" type="range" min="0" max="30" step="1" value="0">
+      </div>
+      <button id="reset">Вернуть исходные значения</button>
+    </section>
+
+    <section class="panel">
+      <h2 id="trajectoryTitle">Траектория полёта</h2>
+      <canvas id="plot" width="900" height="440" aria-label="График траектории полёта"></canvas>
+      <div class="stats">
+        <div class="stat"><small id="timeLabel">Время полёта</small><strong id="timeResult">—</strong></div>
+        <div class="stat"><small id="rangeLabel">Дальность</small><strong id="rangeResult">—</strong></div>
+        <div class="stat"><small id="maxHeightLabel">Максимальная высота</small><strong id="maxHeightResult">—</strong></div>
+        <div class="stat"><small id="finalSpeedLabel">Скорость при падении</small><strong id="finalSpeedResult">—</strong></div>
+      </div>
+      <div class="equations">
+        <h2 id="formulasTitle">Все формулы симуляции</h2>
+
+        <h3 id="initialTitle">1. Начальные составляющие скорости</h3>
+        <div><code>v₀ₓ = v₀ · cos(α)</code></div>
+        <div><code>v₀ᵧ = v₀ · sin(α)</code></div>
+
+        <h3 id="forcesTitle">2. Силы</h3>
+        <div><code>Fт = m · g</code> — <span id="gravityText">сила тяжести.</span></div>
+        <div><code>Fс = −k · v</code> — <span id="resistanceText">линейное сопротивление воздуха.</span></div>
+        <div><code>Fсₓ = −k · vₓ</code>, <code>Fсᵧ = −k · vᵧ</code> — <span id="forceComponentsText">составляющие силы сопротивления.</span></div>
+
+        <h3 id="accelerationTitle">3. Ускорение (из второго закона Ньютона)</h3>
+        <div><code>aₓ = −(k/m) · vₓ</code> — <span id="axText">горизонтальное ускорение.</span></div>
+        <div><code>aᵧ = −g − (k/m) · vᵧ</code> — <span id="ayText">вертикальное ускорение.</span></div>
+
+        <h3 id="stepTitle">4. Расчёт на каждом шаге времени</h3>
+        <div><code>vₓ(нов.) = vₓ + aₓ · Δt</code></div>
+        <div><code>vᵧ(нов.) = vᵧ + aᵧ · Δt</code> — <span id="velocityText">обновление составляющих скорости.</span></div>
+        <div><code>x(нов.) = x + vₓ(нов.) · Δt</code></div>
+        <div><code>y(нов.) = y + vᵧ(нов.) · Δt</code> — <span id="coordinatesText">обновление координат.</span></div>
+        <div><code>t(нов.) = t + Δt</code>, <code>Δt = 0,005 с</code> — <span id="timeStepText">шаг времени в программе.</span></div>
+
+        <h3 id="resultsTitle">5. Как программа находит результаты</h3>
+        <div><code>T = t − Δt + Δt · f</code>, <code>f = yпред. / (ypред. − yнов.)</code> — <span id="flightTimeText">уточнённое время полёта при пересечении уровня земли.</span></div>
+        <div><code>L = xпред. + (xнов. − xпред.) · f</code> — <span id="rangeText">дальность полёта с уточнением между двумя шагами.</span></div>
+        <div><code>Hmax = max(y₀, y₁, …, yN)</code> — <span id="heightText">максимальная высота среди рассчитанных точек.</span></div>
+        <div><code>vпад = √(vₓ² + vᵧ²)</code> — <span id="landingSpeedText">модуль скорости в момент приземления.</span></div>
+
+        <h3 id="extraTitle">6. Дополнительные определения</h3>
+        <div><code>v = √(vₓ² + vᵧ²)</code> — <span id="totalSpeedText">модуль полной скорости.</span></div>
+        <div><code>g = 9,81 м/с²</code> — <span id="gravityValueText">ускорение свободного падения, принятое в модели.</span></div>
+
+        <div class="note"><b id="importantLabel">Важно:</b> <span id="noteText">При сопротивлении воздуха время полёта и дальность в этой симуляции находятся численным методом, а не одной простой формулой. Δt — шаг расчёта. Без сопротивления воздуха масса не меняет траекторию.</span></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const controls = ["speed","angle","mass","drag","height"];
+let language = "ru";
+let current = null;
+
+const translations = {
+  ru: {
+    title:"Движение тела под углом",
+    intro:"Интерактивная модель полёта с учётом массы тела и линейного сопротивления воздуха. Меняй параметры и наблюдай, как меняется траектория.",
+    languageButton:"English", params:"Параметры движения", speed:"Начальная скорость", angle:"Угол броска",
+    mass:"Масса тела", drag:"Коэффициент сопротивления k", height:"Начальная высота",
+    dragHint:"В этой модели сила сопротивления пропорциональна скорости: Fс = −k · v.",
+    reset:"Вернуть исходные значения", trajectory:"Траектория полёта", time:"Время полёта",
+    range:"Дальность", maxHeight:"Максимальная высота", finalSpeed:"Скорость при падении",
+    formulas:"Все формулы симуляции", initialTitle:"1. Начальные составляющие скорости",
+    forcesTitle:"2. Силы", accelerationTitle:"3. Ускорение (из второго закона Ньютона)",
+    stepTitle:"4. Расчёт на каждом шаге времени", resultsTitle:"5. Как программа находит результаты",
+    extraTitle:"6. Дополнительные определения",
+    gravity:"сила тяжести.", resistance:"линейное сопротивление воздуха.",
+    forceComponents:"составляющие силы сопротивления.",
+    ax:"горизонтальное ускорение.", ay:"вертикальное ускорение.",
+    velocity:"обновление составляющих скорости.", coordinates:"обновление координат.",
+    timeStep:"шаг времени в программе.", flightTime:"уточнённое время полёта при пересечении уровня земли.",
+    rangeFormula:"дальность полёта с уточнением между двумя шагами.",
+    heightFormula:"максимальная высота среди рассчитанных точек.",
+    landingSpeed:"модуль скорости в момент приземления.",
+    totalSpeed:"модуль полной скорости.",
+    gravityValue:"ускорение свободного падения, принятое в модели.",
+    important:"Важно:", note:"При сопротивлении воздуха время полёта и дальность в этой симуляции находятся численным методом, а не одной простой формулой. Δt — шаг расчёта. Без сопротивления воздуха масса не меняет траекторию.",
+    distanceAxis:"Расстояние, м", heightAxis:"Высота, м", kg:"кг", ms:"м/с", seconds:"с", meters:"м"
+  },
+  en: {
+    title:"Projectile Motion at an Angle",
+    intro:"Interactive projectile model including the object's mass and linear air resistance. Change the parameters and observe how the trajectory changes.",
+    languageButton:"Русский", params:"Motion Parameters", speed:"Initial speed", angle:"Launch angle",
+    mass:"Object mass", drag:"Drag coefficient k", height:"Initial height",
+    dragHint:"In this model, air resistance is proportional to velocity: Fd = −k · v.",
+    reset:"Reset parameters", trajectory:"Projectile Trajectory", time:"Flight time",
+    range:"Horizontal range", maxHeight:"Maximum height", finalSpeed:"Speed at landing",
+    formulas:"All Simulation Formulas", initialTitle:"1. Initial velocity components",
+    forcesTitle:"2. Forces", accelerationTitle:"3. Acceleration (from Newton's second law)",
+    stepTitle:"4. Calculation at each time step", resultsTitle:"5. How the program calculates the results",
+    extraTitle:"6. Additional definitions",
+    gravity:"gravitational force.", resistance:"linear air resistance.",
+    forceComponents:"components of the drag force.",
+    ax:"horizontal acceleration.", ay:"vertical acceleration.",
+    velocity:"updating the velocity components.", coordinates:"updating the coordinates.",
+    timeStep:"time step used by the program.", flightTime:"refined flight time when the object crosses ground level.",
+    rangeFormula:"horizontal range, refined between two consecutive steps.",
+    heightFormula:"maximum height among all calculated points.",
+    landingSpeed:"magnitude of velocity at landing.",
+    totalSpeed:"magnitude of the total velocity.",
+    gravityValue:"gravitational acceleration used in the model.",
+    important:"Important:", note:"With air resistance, this simulation finds flight time and range numerically rather than using one simple formula. Δt is the calculation time step. Without air resistance, mass does not change the trajectory.",
+    distanceAxis:"Distance, m", heightAxis:"Height, m", kg:"kg", ms:"m/s", seconds:"s", meters:"m"
+  }
+};
+
+function fmt(n, digits=2) {
+  return Number(n).toFixed(digits).replace(".", language==="ru" ? "," : ".");
+}
+function readParams() {
+  return {
+    speed:+$("speed").value, angle:+$("angle").value*Math.PI/180,
+    mass:+$("mass").value, k:+$("drag").value, height:+$("height").value
+  };
+}
+function updateLabels() {
+  const t=translations[language];
+  $("speedOut").textContent=$("speed").value+" "+t.ms;
+  $("angleOut").textContent=$("angle").value+"°";
+  $("massOut").textContent=fmt($("mass").value,1)+" "+t.kg;
+  $("dragOut").textContent=fmt($("drag").value,2)+" kg/s";
+  $("heightOut").textContent=$("height").value+" "+t.meters;
+}
+function simulate(p) {
+  const g=9.81, dt=0.005;
+  let x=0,y=p.height;
+  let vx=p.speed*Math.cos(p.angle),vy=p.speed*Math.sin(p.angle);
+  let t=0,maxY=y,points=[{x,y}];
+  for(let i=0;i<300000 && t<100;i++) {
+    const ax=-(p.k/p.mass)*vx;
+    const ay=-g-(p.k/p.mass)*vy;
+    vx+=ax*dt; vy+=ay*dt;
+    x+=vx*dt; y+=vy*dt; t+=dt;
+    maxY=Math.max(maxY,y);
+    points.push({x,y});
+    if(y<=0 && t>0) {
+      const prev=points[points.length-2];
+      const f=prev.y/(prev.y-y);
+      return {
+        points,time:t-dt+dt*f,
+        range:prev.x+(x-prev.x)*f,
+        maxY,finalSpeed:Math.hypot(vx,vy)
+      };
+    }
+  }
+  return {points,time:t,range:x,maxY,finalSpeed:Math.hypot(vx,vy)};
+}
+function draw() {
+  const canvas=$("plot"),ctx=canvas.getContext("2d");
+  const W=canvas.width,H=canvas.height,pad={l:65,r:24,t:24,b:48};
+  ctx.clearRect(0,0,W,H);
+  const maxX=Math.max(10,...current.points.map(p=>p.x))*1.08;
+  const maxY=Math.max(5,...current.points.map(p=>p.y))*1.12;
+  const px=x=>pad.l+x/maxX*(W-pad.l-pad.r);
+  const py=y=>H-pad.b-y/maxY*(H-pad.t-pad.b);
+  ctx.strokeStyle="#e2e8f0";ctx.lineWidth=1;ctx.fillStyle="#64748b";ctx.font="12px Arial";
+  for(let i=0;i<=5;i++) {
+    const xv=maxX*i/5,yv=maxY*i/5,gx=px(xv),gy=py(yv);
+    ctx.beginPath();ctx.moveTo(gx,pad.t);ctx.lineTo(gx,H-pad.b);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(pad.l,gy);ctx.lineTo(W-pad.r,gy);ctx.stroke();
+    ctx.textAlign="center";ctx.fillText(fmt(xv,0),gx,H-pad.b+20);
+    ctx.textAlign="right";ctx.fillText(fmt(yv,0),pad.l-10,gy+4);
+  }
+  const t=translations[language];
+  ctx.fillStyle="#334155";ctx.textAlign="center";ctx.font="13px Arial";
+  ctx.fillText(t.distanceAxis,W/2,H-8);
+  ctx.save();ctx.translate(17,H/2);ctx.rotate(-Math.PI/2);ctx.fillText(t.heightAxis,0,0);ctx.restore();
+  ctx.beginPath();
+  current.points.forEach((p,i)=>i===0?ctx.moveTo(px(p.x),py(p.y)):ctx.lineTo(px(p.x),py(p.y)));
+  ctx.strokeStyle="#2563eb";ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle="#2563eb";ctx.beginPath();ctx.arc(px(0),py(readParams().height),5,0,Math.PI*2);ctx.fill();
+}
+function render() {
+  const p=readParams(),t=translations[language];
+  updateLabels();current=simulate(p);
+  $("timeResult").textContent=fmt(current.time)+" "+t.seconds;
+  $("rangeResult").textContent=fmt(current.range)+" "+t.meters;
+  $("maxHeightResult").textContent=fmt(current.maxY)+" "+t.meters;
+  $("finalSpeedResult").textContent=fmt(current.finalSpeed)+" "+t.ms;
+  draw();
+}
+function setLanguage(lang) {
+  language=lang;
+  const t=translations[lang];
+  $("pageTitle").textContent=t.title;$("introText").textContent=t.intro;
+  $("languageToggle").textContent=t.languageButton;
+  $("paramsTitle").textContent=t.params;$("speedLabel").textContent=t.speed;
+  $("angleLabel").textContent=t.angle;$("massLabel").textContent=t.mass;
+  $("dragLabel").textContent=t.drag;$("heightLabel").textContent=t.height;
+  $("dragHint").textContent=t.dragHint;$("reset").textContent=t.reset;
+  $("trajectoryTitle").textContent=t.trajectory;$("timeLabel").textContent=t.time;
+  $("rangeLabel").textContent=t.range;$("maxHeightLabel").textContent=t.maxHeight;
+  $("finalSpeedLabel").textContent=t.finalSpeed;$("formulasTitle").textContent=t.formulas;
+  $("gravityText").textContent=t.gravity;$("resistanceText").textContent=t.resistance;
+  $("axText").textContent=t.ax;$("ayText").textContent=t.ay;
+  $("velocityText").textContent=t.velocity;$("coordinatesText").textContent=t.coordinates;
+  $("forceComponentsText").textContent=t.forceComponents;$("timeStepText").textContent=t.timeStep;
+  $("flightTimeText").textContent=t.flightTime;$("rangeText").textContent=t.rangeFormula;
+  $("heightText").textContent=t.heightFormula;$("landingSpeedText").textContent=t.landingSpeed;
+  $("totalSpeedText").textContent=t.totalSpeed;$("gravityValueText").textContent=t.gravityValue;
+  $("initialTitle").textContent=t.initialTitle;$("forcesTitle").textContent=t.forcesTitle;
+  $("accelerationTitle").textContent=t.accelerationTitle;$("stepTitle").textContent=t.stepTitle;
+  $("resultsTitle").textContent=t.resultsTitle;$("extraTitle").textContent=t.extraTitle;
+  $("importantLabel").textContent=t.important;$("noteText").textContent=t.note;
+  render();
+}
+controls.forEach(id=>$(id).addEventListener("input",render));
+$("reset").addEventListener("click",()=>{
+  const defaults={speed:20,angle:45,mass:1,drag:0.2,height:0};
+  Object.entries(defaults).forEach(([id,v])=>$(id).value=v);
+  render();
+});
+$("languageToggle").addEventListener("click",()=>setLanguage(language==="ru"?"en":"ru"));
+setLanguage("ru");
+</script>
+</body>
+</html>
