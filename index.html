@@ -43,7 +43,7 @@
     <h1 id="pageTitle">Движение тела под углом</h1>
     <button id="languageToggle" class="lang-button" type="button">English</button>
   </div>
-  <p class="intro" id="introText">Интерактивная модель полёта с учётом массы тела и линейного сопротивления воздуха. Меняй параметры и наблюдай, как меняется траектория.</p>
+  <p class="intro" id="introText">Интерактивная модель полёта с учётом массы тела и линейного сопротивления воздуха. Тело начинает движение с уровня земли. Меняй параметры и наблюдай, как меняется траектория.</p>
 
   <div class="layout">
     <section class="panel">
@@ -65,11 +65,7 @@
         <input id="drag" type="range" min="0" max="2" step="0.05" value="0.2">
         <div class="hint" id="dragHint">В этой модели сила сопротивления пропорциональна скорости: Fс = −k · v.</div>
       </div>
-      <div class="field">
-        <label for="height"><span id="heightLabel">Начальная высота</span> <output id="heightOut">0 м</output></label>
-        <input id="height" type="range" min="0" max="30" step="1" value="0">
-      </div>
-      <button id="reset">Вернуть исходные значения</button>
+<button id="reset">Вернуть исходные значения</button>
     </section>
 
     <section class="panel">
@@ -122,16 +118,16 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const controls = ["speed","angle","mass","drag","height"];
+const controls = ["speed","angle","mass","drag"];
 let language = "ru";
 let current = null;
 
 const translations = {
   ru: {
     title:"Движение тела под углом",
-    intro:"Интерактивная модель полёта с учётом массы тела и линейного сопротивления воздуха. Меняй параметры и наблюдай, как меняется траектория.",
+    intro:"Интерактивная модель полёта с учётом массы тела и линейного сопротивления воздуха. Тело начинает движение с уровня земли. Меняй параметры и наблюдай, как меняется траектория.",
     languageButton:"English", params:"Параметры движения", speed:"Начальная скорость", angle:"Угол броска",
-    mass:"Масса тела", drag:"Коэффициент сопротивления k", height:"Начальная высота",
+    mass:"Масса тела", drag:"Коэффициент сопротивления k",
     dragHint:"В этой модели сила сопротивления пропорциональна скорости: Fс = −k · v.",
     reset:"Вернуть исходные значения", trajectory:"Траектория полёта", time:"Время полёта",
     range:"Дальность", maxHeight:"Максимальная высота", finalSpeed:"Скорость при падении",
@@ -154,9 +150,9 @@ const translations = {
   },
   en: {
     title:"Projectile Motion at an Angle",
-    intro:"Interactive projectile model including the object's mass and linear air resistance. Change the parameters and observe how the trajectory changes.",
+    intro:"Interactive projectile model including the object's mass and linear air resistance. The object starts at ground level. Change the parameters and observe how the trajectory changes.",
     languageButton:"Русский", params:"Motion Parameters", speed:"Initial speed", angle:"Launch angle",
-    mass:"Object mass", drag:"Drag coefficient k", height:"Initial height",
+    mass:"Object mass", drag:"Drag coefficient k",
     dragHint:"In this model, air resistance is proportional to velocity: Fd = −k · v.",
     reset:"Reset parameters", trajectory:"Projectile Trajectory", time:"Flight time",
     range:"Horizontal range", maxHeight:"Maximum height", finalSpeed:"Speed at landing",
@@ -185,7 +181,7 @@ function fmt(n, digits=2) {
 function readParams() {
   return {
     speed:+$("speed").value, angle:+$("angle").value*Math.PI/180,
-    mass:+$("mass").value, k:+$("drag").value, height:+$("height").value
+    mass:+$("mass").value, k:+$("drag").value
   };
 }
 function updateLabels() {
@@ -194,11 +190,10 @@ function updateLabels() {
   $("angleOut").textContent=$("angle").value+"°";
   $("massOut").textContent=fmt($("mass").value,1)+" "+t.kg;
   $("dragOut").textContent=fmt($("drag").value,2)+" kg/s";
-  $("heightOut").textContent=$("height").value+" "+t.meters;
 }
 function simulate(p) {
   const g=9.81, dt=0.005;
-  let x=0,y=p.height;
+  let x=0,y=0;
   let vx=p.speed*Math.cos(p.angle),vy=p.speed*Math.sin(p.angle);
   let t=0,maxY=y,points=[{x,y}];
   for(let i=0;i<300000 && t<100;i++) {
@@ -243,7 +238,7 @@ function draw() {
   ctx.beginPath();
   current.points.forEach((p,i)=>i===0?ctx.moveTo(px(p.x),py(p.y)):ctx.lineTo(px(p.x),py(p.y)));
   ctx.strokeStyle="#2563eb";ctx.lineWidth=3;ctx.stroke();
-  ctx.fillStyle="#2563eb";ctx.beginPath();ctx.arc(px(0),py(readParams().height),5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#2563eb";ctx.beginPath();ctx.arc(px(0),py(0),5,0,Math.PI*2);ctx.fill();
 }
 function render() {
   const p=readParams(),t=translations[language];
@@ -261,7 +256,7 @@ function setLanguage(lang) {
   $("languageToggle").textContent=t.languageButton;
   $("paramsTitle").textContent=t.params;$("speedLabel").textContent=t.speed;
   $("angleLabel").textContent=t.angle;$("massLabel").textContent=t.mass;
-  $("dragLabel").textContent=t.drag;$("heightLabel").textContent=t.height;
+  $("dragLabel").textContent=t.drag;
   $("dragHint").textContent=t.dragHint;$("reset").textContent=t.reset;
   $("trajectoryTitle").textContent=t.trajectory;$("timeLabel").textContent=t.time;
   $("rangeLabel").textContent=t.range;$("maxHeightLabel").textContent=t.maxHeight;
@@ -281,7 +276,7 @@ function setLanguage(lang) {
 }
 controls.forEach(id=>$(id).addEventListener("input",render));
 $("reset").addEventListener("click",()=>{
-  const defaults={speed:20,angle:45,mass:1,drag:0.2,height:0};
+  const defaults={speed:20,angle:45,mass:1,drag:0.2};
   Object.entries(defaults).forEach(([id,v])=>$(id).value=v);
   render();
 });
